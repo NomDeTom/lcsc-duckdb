@@ -99,6 +99,11 @@ const m = {
   })),
 } as Manifest
 const base = 'https://example.test/data/'
+test('Small limits stay exact', () => {
+  const rule = { attr: 'capacitance', op: 'min' as const, values: ['10uF'] }
+  assert.equal(compileRule(rule).condition, 'val_max >= 0.000009999999999999999e0')
+})
+
 test('Projected search avoids JSON and exports equivalent SI filters', () => {
   for (const { search } of presets) {
     const plan = buildSearch(base, m, search, [], 0)

@@ -6,6 +6,10 @@ export const parquet = (base: string, path: string) =>
   `read_parquet(${quote(new URL(path, base).href)})`
 export const pageSize = 50
 
+// DuckDB reads a long plain decimal as DECIMAL and rounds it: 10uF is 0.000009999999999999999 here
+// and in the catalog, but came out above it, so "at least 10uF" lost every 10uF part. An exponent keeps it a DOUBLE.
+const literal = (n: number) => (/^-?\d*\.\d{16,}$/.test(String(n)) ? n + 'e0' : String(n))
+
 export function compileRule(rule: Rule, spec?: Spec) {
   const { values, op, attr } = rule
   if (op === 'in') {
@@ -29,10 +33,10 @@ export function compileRule(rule: Rule, spec?: Spec) {
   const [lo, hi] = numeric
   const delta = lo === 0 ? 1e-12 : Math.abs(lo) * 1e-5
   const condition = {
-    within: `val_min >= ${lo} AND val_max <= ${hi}`,
-    covers: `val_min <= ${lo} AND val_max >= ${hi}`,
-    min: `val_max >= ${lo}`,
-    max: `val_min <= ${lo}`,
+    within: `val_min >= ${literal(lo)} AND val_max <= ${literal(hi)}`,
+    covers: `val_min <= ${literal(lo)} AND val_max >= ${literal(hi)}`,
+    min: `val_max >= ${literal(lo)}`,
+    max: `val_min <= ${literal(lo)}`,
     eq: `val_min <= ${lo + delta} AND val_max >= ${lo - delta}`,
   }[op]
   return { condition, values: numeric }
