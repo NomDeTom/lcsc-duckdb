@@ -440,7 +440,7 @@ def export_web_cmd(
 @click.option("--no-open", is_flag=True, help="Don't open a browser.")
 @click.pass_context
 def serve(ctx: click.Context, dist: Path, port: int, no_open: bool) -> None:
-    """Serve the web app on this computer."""
+    """Serve the web app and saved searches on this computer."""
     from .serve import Server
 
     try:
@@ -450,9 +450,9 @@ def serve(ctx: click.Context, dist: Path, port: int, no_open: bool) -> None:
     except OSError as e:
         raise click.ClickException(f"Can't use port {port}: {e}") from e
     url = f"http://127.0.0.1:{port}"
-    click.echo(f"Search: {url}/search\nPress Ctrl+C to stop.")
+    click.echo(f"Search: {url}/search\nSaved searches and projects: {url}/presets.html\nPress Ctrl+C to stop.")
     if not no_open:
-        webbrowser.open(url + "/search")
+        webbrowser.open(url + "/presets.html")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

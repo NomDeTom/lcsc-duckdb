@@ -21,9 +21,16 @@ scripts are disabled, run `node extension.mjs` before development or build.
 Update the extension version and digest alongside any engine upgrade. The
 worker, engine, Parquet extension and IBM Plex fonts all ship with the app.
 
-## Run a build on your computer
+## Saved searches and projects
 
-Build the app, then serve it from the repository root:
+`/presets.html` keeps searches you use often, and projects split into numbered
+stages. Each stage has its own voltage range and current, and the page works out
+the limits for the parts in it. For example, a capacitor on a 12 V rail gets a
+rating with a safety margin, rounded up to a standard voltage. You can change
+any limit by hand and adjust the margins.
+
+This page searches through a small Python server, so build the app and run it
+from the repository root:
 
 ```sh
 npm --prefix web run build
@@ -31,9 +38,11 @@ uv run lcsc-db serve
 ```
 
 The server only answers this computer, and discards the usage events that the
-search page sends. It also searches the database at `/api/search`, which takes
-`cat`, `sub`, `q`, `pkg`, `lib`, `sort`, `limit` and any number of `f` filters
-written as for `lcsc-db search`, and replies with JSON.
+search page sends. The page can't find parts on a static
+host or under `npm run dev`, because neither has `/api/search`.
+
+Saved searches and projects stay in the browser's localStorage, for that address
+only.
 
 ## Overview and deep links
 

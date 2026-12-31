@@ -1,4 +1,4 @@
-"""Serves the built web app to this computer only, with a part search at /api/search.
+"""Serves the built web app to this computer only, with the part search that `presets.html` uses.
 
 Python's own file server lacks range requests, which DuckDB-Wasm needs to read parts of the Parquet files.
 """
@@ -21,7 +21,7 @@ from .units import slugify_attr
 
 
 def search(db: CatalogDB, qs: str) -> dict:
-    """The same search and filter text as `lcsc-db search`, one page of results as JSON."""
+    """Parts for presets.html: the same search and filter text as `lcsc-db search`, one page of results as JSON."""
     p = {k: v[0] for k, v in parse_qs(qs).items()}
     filters = [parse_cli_filter(f) for f in parse_qs(qs).get("f", [])]
     found = db.search(query=p.get("q"), category=p.get("cat"), subcategory=p.get("sub"), package=p.get("pkg"),

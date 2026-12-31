@@ -82,8 +82,9 @@ uv run lcsc-db sql "
 
 ## Web app
 
-`web/` holds Partscope, which searches the exported catalog in the browser.
-`lcsc-db serve` runs a built copy on this computer. See [`web/README.md`](web/README.md).
+`web/` holds Partscope, which searches the exported catalog in the browser. With
+`lcsc-db serve` it also has saved searches, and projects with a voltage range per
+stage. See [`web/README.md`](web/README.md).
 
 ---
 
