@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import http.client
+import json
 import threading
 from pathlib import Path
 
 import pytest
+from test_web_export import _make_export_fixture_db
 
 from lcsc_duckdb.serve import Server
 
@@ -16,10 +18,9 @@ def get(tmp_path_factory: pytest.TempPathFactory):
     tmp: Path = tmp_path_factory.mktemp("serve")
     dist = tmp / "dist"
     dist.mkdir()
-    (tmp / "private.txt").write_text("private")
     (dist / "index.html").write_text("index")
     (dist / "data.parquet").write_bytes(b"0123456789")
-    server = Server(dist, 0)
+    server = Server(dist, _make_export_fixture_db(tmp), 0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def request(path: str, method: str = "GET", **headers: str) -> tuple[int, bytes]:
@@ -41,7 +42,7 @@ def test_files_and_ranges(get):
     assert get("/data.parquet", Range="bytes=-3") == (206, b"789")
     assert get("/data.parquet", Range="bytes=20-")[0] == 416
     assert get("/missing")[0] == 404
-    assert get("/../private.txt")[0] == 404
+    assert get("/../export_fixture.duckdb")[0] == 404
 
 
 def test_other_hosts_are_refused(get):
@@ -52,3 +53,19 @@ def test_other_hosts_are_refused(get):
 
 def test_head_has_no_body(get):
     assert get("/data.parquet", method="HEAD") == (200, b"")
+
+
+def test_search(get):
+    status, body = get("/api/search?cat=Resistors&f=resistance%3D10k%CE%A9&pkg=0402")
+    found = json.loads(body)
+    assert status == 200
+    assert found["total"] == 1
+    assert found["packages"] == ["0402"]
+    assert found["parts"][0]["lcsc"] == "C25744"
+    assert found["parts"][0]["specs"]["resistance"] == "10kΩ"
+
+
+def test_unreadable_filter_is_a_client_error(get):
+    status, body = get("/api/search?f=resistance%3E%3Dnonsense")
+    assert status == 400
+    assert json.loads(body)["error"]

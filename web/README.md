@@ -31,7 +31,9 @@ uv run lcsc-db serve
 ```
 
 The server only answers this computer, and discards the usage events that the
-search page sends.
+search page sends. It also searches the database at `/api/search`, which takes
+`cat`, `sub`, `q`, `pkg`, `lib`, `sort`, `limit` and any number of `f` filters
+written as for `lcsc-db search`, and replies with JSON.
 
 ## Overview and deep links
 

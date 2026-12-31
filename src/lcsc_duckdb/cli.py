@@ -438,12 +438,15 @@ def export_web_cmd(
 )
 @click.option("--port", type=int, default=5180, show_default=True)
 @click.option("--no-open", is_flag=True, help="Don't open a browser.")
-def serve(dist: Path, port: int, no_open: bool) -> None:
+@click.pass_context
+def serve(ctx: click.Context, dist: Path, port: int, no_open: bool) -> None:
     """Serve the web app on this computer."""
     from .serve import Server
 
     try:
-        server = Server(dist, port)
+        server = Server(dist, ctx.obj["db_path"], port)
+    except FileNotFoundError as e:  # no catalog yet
+        raise click.ClickException(str(e)) from e
     except OSError as e:
         raise click.ClickException(f"Can't use port {port}: {e}") from e
     url = f"http://127.0.0.1:{port}"

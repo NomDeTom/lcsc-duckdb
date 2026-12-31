@@ -1,16 +1,45 @@
-"""Serves the built web app to this computer only.
+"""Serves the built web app to this computer only, with a part search at /api/search.
 
 Python's own file server lacks range requests, which DuckDB-Wasm needs to read parts of the Parquet files.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import duckdb
+
+from .search import CatalogDB, parse_cli_filter
+from .units import slugify_attr
+
+
+def search(db: CatalogDB, qs: str) -> dict:
+    """The same search and filter text as `lcsc-db search`, one page of results as JSON."""
+    p = {k: v[0] for k, v in parse_qs(qs).items()}
+    filters = [parse_cli_filter(f) for f in parse_qs(qs).get("f", [])]
+    found = db.search(query=p.get("q"), category=p.get("cat"), subcategory=p.get("sub"), package=p.get("pkg"),
+                      library_type=p.get("lib"), sort_by=p.get("sort", "stock_desc"), price_qty=10, filters=filters,
+                      limit=max(0, min(int(p.get("limit", 5)), 100)))
+    packages = []
+    if p.get("pkg"):  # the search page matches whole package names, so its link needs them all
+        conn = db._connect()
+        try:
+            packages = [r[0] for r in conn.execute(
+                "SELECT DISTINCT package FROM components WHERE stock > 0 AND category = ? AND subcategory = coalesce(?, subcategory)"
+                " AND package ILIKE ? ORDER BY 1", [p.get("cat"), p.get("sub"), f"%{p['pkg']}%"]).fetchall()]
+        finally:
+            conn.close()
+    keep = ("lcsc", "mfr_part", "manufacturer", "package", "library_type", "stock", "price_10", "price_1", "datasheet")
+    return {"total": found["total_matches"], "packages": packages, "parts": [
+        {**{k: x[k] for k in keep},
+         "specs": {slugify_attr(k): v for k, v in x["attrs"].items()}} for x in found["parts"]]}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -32,6 +61,8 @@ class Handler(SimpleHTTPRequestHandler):
     def send_head(self):
         if not self.local():
             return self.send_error(403)
+        if self.path.split("?")[0] == "/api/search":
+            return self.send_search()
         if self.path.split("?")[0] in ("/", "/search", "/app"):
             self.path = "/index.html"
         path = self.translate_path(self.path)
@@ -75,6 +106,22 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def send_search(self):
+        try:
+            code, body = 200, search(self.server.db, urlsplit(self.path).query)
+        except ValueError as e:  # a filter value it can't read
+            code, body = 400, {"error": str(e)}
+        except (duckdb.Error, OSError) as e:  # usually the database being rebuilt
+            code, body = 503, {"error": f"The parts database can't be read right now. {e}"}
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
     def copyfile(self, src, dst):
         while self.left > 0 and (chunk := src.read(min(self.left, 1 << 20))):
             dst.write(chunk)
@@ -87,7 +134,8 @@ class Handler(SimpleHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"  # on Windows, two copies could share the port
 
-    def __init__(self, dist: Path, port: int):
+    def __init__(self, dist: Path, db_path: Path, port: int):
+        self.db = CatalogDB(db_path)
         super().__init__(("127.0.0.1", port), partial(Handler, directory=str(dist)))
 
     def handle_error(self, request, client):
