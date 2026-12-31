@@ -38,3 +38,34 @@ test('dragging the window preserves width at the stops and cursors cannot cross'
   assert.deepEqual(adjust(initial, 'low', 100), [11, 12])
   assert.deepEqual(adjust(initial, 'high', -100), [-1, 0])
 })
+
+test('a whole search can be carried in the address', () => {
+  const params = new URLSearchParams({
+    category: 'Transistors and Thyristors',
+    sub: 'MOSFETs',
+    q: '"2 P-Channel"',
+    pkg: 'SOT-23-6',
+    library: 'basic',
+    sort: 'price_asc',
+    qty: '10',
+  })
+  params.append('rule', 'type:in:N-Channel + P-Channel')
+  params.append('rule', 'supply_voltage:covers:1.8V..5.5V')
+  params.append('rule', 'x:nonsense:1')
+  const search = resolve('/search?' + params)?.search
+  assert.equal(search?.category, 'Transistors and Thyristors')
+  assert.equal(search?.sub, 'MOSFETs')
+  assert.equal(search?.query, '"2 P-Channel"')
+  assert.equal(search?.library, 'basic')
+  assert.equal(search?.sort, 'price_asc')
+  assert.equal(search?.qty, 10)
+  assert.deepEqual(search?.rules, [
+    { attr: 'type', op: 'in', values: ['N-Channel + P-Channel'] },
+    { attr: 'supply_voltage', op: 'covers', values: ['1.8V', '5.5V'] },
+  ])
+  assert.equal(resolve('/#/search?' + params)?.search?.rules.length, 2)
+  const odd = resolve('/search?category=Diodes&library=toString&sort=x&qty=7')?.search
+  assert.equal(odd?.library, 'all')
+  assert.equal(odd?.sort, 'stock_desc')
+  assert.equal(odd?.qty, 1)
+})

@@ -34,6 +34,10 @@ Open `/search` or `/#/search` for the default bench. The existing `/app` and
 `/search?preset=ldo`, `/search?preset=current-sense` and
 `/search?preset=resistor` for the tickets. Append `&lo=-1&hi=12` to the
 current-sense link to set the voltage window in volts and sort by unit price.
+A whole search in one category also fits in a link: `category`, then any of
+`sub`, `q`, `pkg`, `library`, `qty` and `sort`, plus a `rule=attr:op:value`
+for each parameter, such as `rule=input_voltage:covers:3V..12V`. Put `..`
+between the ends of a range and `|` between the choices of `in`.
 The Partscope wordmark returns to the overview. History routes need an
 index fallback, enabled in the Workers static asset configuration.
 
