@@ -90,7 +90,10 @@ export function buildSearch(base: string, m: Manifest, s: Search, specs: Spec[],
   const q = s.query.trim()
   if (/^C\d+$/i.test(q)) where.push(`c.lcsc = ${quote(q.toUpperCase())}`)
   else if (q) {
-    for (const token of q.toUpperCase().split(/\s+/)) {
+    // "Quoted words" are matched together, in that order.
+    for (const raw of q.toUpperCase().match(/"[^"]+"|\S+/g) ?? []) {
+      const token = raw.replace(/^"(.+)"$/, '$1').trim()
+      if (!token) continue
       const key = quote(token)
       const mpn = files ? 'upper(c.mfr_part)' : 'c.mfr_part_upper'
       where.push(

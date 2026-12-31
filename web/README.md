@@ -40,7 +40,8 @@ index fallback, enabled in the Workers static asset configuration.
 ## Using the workbench
 
 The amplifier preset opens when its subcategory is available. The top search
-always starts a new global lookup. Select a category to work with its
+always starts a new global lookup. Words in double quotes are matched
+together, such as `"2 P-Channel"`. Select a category to work with its
 parameters. Select an existing parameter to change it. The brass segment is
 the required interval and the teal trace is the part's range. Each axis spans
 the current result page and target. The two endpoints below the bar are the

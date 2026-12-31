@@ -126,6 +126,10 @@ test('Global search uses versioned lookup and escapes input', () => {
     buildSearch(base, m, { ...blank, query: 'c9900027061' }, [], 0).sql,
     /lcsc = 'C9900027061'/,
   )
+  const words = (query: string) => buildSearch(base, m, { ...blank, query }, [], 0).sql
+  assert.match(words('"2 P-Channel" sot'), /'2 P-CHANNEL'[\s\S]*'SOT'/)
+  assert.doesNotMatch(words('2 P-Channel'), /'2 P-CHANNEL'/)
+  assert.equal(words('sot " "'), words('sot'))
   assert.throws(() => readonlyQuery('SELECT 1; DELETE FROM t'))
   assert.throws(() => readonlyQuery('UPDATE t SET x=5'))
 
