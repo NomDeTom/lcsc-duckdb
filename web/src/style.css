@@ -1208,3 +1208,45 @@ summary {
     margin-top: 18px;
   }
 }
+.bom-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bom-target select {
+  width: auto;
+  max-width: 190px;
+}
+.keep {
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+.keep button {
+  min-height: 32px;
+  padding: 4px 7px;
+  font-size: 12px;
+}
+.keep [aria-pressed='true'] {
+  background: var(--pale);
+  color: var(--probe);
+  border-color: var(--probe);
+}
+@media (min-width: 900px) {
+  .results :is(th, td):not(:first-child) {
+    padding-inline: 8px;
+  }
+  .results .keep-col {
+    position: sticky;
+    right: 0;
+    background: white;
+    border-left: 1px solid var(--line);
+  }
+  .results tr:hover .keep-col {
+    background: #ebf8f6;
+  }
+  .results th.keep-col {
+    background: var(--rail);
+    z-index: 4;
+  }
+}

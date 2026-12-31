@@ -129,7 +129,10 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .bar{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:40px;padding:11px 16px;background:var(--card);border:2px solid;border-radius:9px 9px 0 0}
 .bar p{margin-right:auto}
 .txt:disabled{opacity:.45;cursor:default}
-.rail p{display:flex;gap:16px}
+.bom td,.bom th{padding:9px 12px 9px 0} .bom .in{height:36px;border-width:1px} .bom select{height:36px;max-width:190px;border-width:1px}
+.bom .q{width:66px}.bom .note{width:100%;min-width:170px;font-family:inherit}
+.txt.on{color:var(--blue)}
+.rail p{display:flex;gap:16px} .spot{margin:20px 0 8px;font-size:17px}
 .rail a b{text-decoration:underline;text-underline-offset:3px}
 details{margin-top:18px} summary{cursor:pointer;font-weight:700}
 details .fields{margin-top:14px}
@@ -246,8 +249,9 @@ function query(part, c) {
     f: used.map(r => r.op.length > 2 ? `${r.attr}:${r.op}:${r.v}` : r.attr + r.op + plain(r.v)) }
 }
 // The search page takes text values as a choice from a list, and "2 P-Channel" as a quoted phrase.
-function pageLink(s, sort, packages) {
+function pageLink(s, sort, packages, at) {
   const u = new URLSearchParams({ category: s.cat, qty: 10, sort })
+  if (at) u.set('for', at)
   if (s.sub) u.set('sub', s.sub)
   if (s.q) u.set('q', `"${s.q.replaceAll('_', ' ')}"`)
   if (s.pkg) u.set('pkg', packages.length ? packages.join(',') : s.pkg)
@@ -337,6 +341,48 @@ function rails(p, pi, link) {
     <div class="key"><span><i></i>Voltage range of the stage</span><span><i class="r"></i>Part voltage ratings chosen for it</span></div>`
 }
 
+// ---------- Favourite parts and project BOMs, shared with the search page (src/bom.ts) ----------
+const BOM = 'partscope-bom'
+function readBom() {
+  let b
+  try { b = JSON.parse(localStorage.getItem(BOM)) } catch {}
+  return { target: b?.target ?? '', items: Array.isArray(b?.items) ? b.items : [] }
+}
+function changeBom(change) { // always from the latest copy, as another tab may have added to it
+  const b = readBom()
+  change(b)
+  try { localStorage.setItem(BOM, JSON.stringify(b)) } catch { alert('This browser wouldn’t save the change.') }
+}
+const same = (x, lcsc, at) => x.lcsc === lcsc && x.at === at
+// A part's place is '' in the favourites, and "projectId/" or "projectId/stageId" on a BOM.
+const places = () => db.projects.flatMap((p, i) => [[p.id + '/', `${i + 1}.0 ${p.name}`], ...p.stages.map((s, j) => [`${p.id}/${s.id}`, `${i + 1}.${j + 1} ${s.name}`])])
+// A part whose stage is gone falls back to its project. With the project gone too, it is an orphan.
+function placeOf(x, known) { const p = x.at.split('/')[0] + '/'; return known.has(x.at) ? x.at : known.has(p) ? p : 'orphan' }
+function addButton(lcsc, at, on) {
+  const label = at ? (on ? 'In BOM ✓' : 'Add to BOM') : (on ? '★ Favourite' : '☆ Favourite')
+  return `<button class="txt${on ? ' on' : ''}" data-bom="${esc(lcsc)}" data-at="${esc(at)}" aria-pressed="${on}">${label}</button>`
+}
+const inProject = p => readBom().items.filter(x => x.at.startsWith(p.id + '/')).length
+function tally() {
+  const all = readBom().items, fav = all.filter(x => !x.at).length
+  $('#nav a[href="#/favourites"]').textContent = `Favourites (${fav})`
+  $('#nav a[href="#/bom"]').textContent = `BOMs (${all.length - fav})`
+}
+function keptTable(items, fav) {
+  const list = places()
+  const row = x => {
+    const key = `data-lcsc="${esc(x.lcsc)}" data-at="${esc(x.at)}"`
+    const first = fav ? [['', 'Add to project…']] : x.place === 'orphan' ? [['orphan', 'Move to…']] : []
+    return `<tr><td><a href="https://jlcpcb.com/partdetail/${encodeURIComponent(x.lcsc)}" target="_blank" rel="noopener noreferrer">${esc(x.mfr)}</a><small>${esc(x.lcsc)} · ${esc(x.maker)}</small></td><td>${esc(x.package)}</td>
+      <td class="r" data-stock="${esc(x.lcsc)}">…</td><td class="r" data-price="${esc(x.lcsc)}">…</td>
+      ${fav ? '' : `<td><input class="in q" type="number" min="1" step="1" value="${esc(x.qty)}" data-bomkey="qty" ${key} aria-label="Quantity of ${esc(x.mfr)}"></td>`}
+      <td><input class="in note" value="${esc(x.note)}" placeholder="Why this one?" data-bomkey="note" ${key} aria-label="Note for ${esc(x.mfr)}"></td>
+      <td>${list.length ? `<select data-bomkey="${fav ? 'copy' : 'at'}" ${key} aria-label="${fav ? 'Add to a project' : 'Stage'}: ${esc(x.mfr)}">${opts([...first, ...list], fav ? '' : x.place)}</select>` : ''}
+        <button class="txt bad" data-unbom="${esc(x.lcsc)}" data-at="${esc(x.at)}" aria-label="Remove ${esc(x.mfr)}">Remove</button></td></tr>`
+  }
+  return `<div class="card scroll"><table class="found bom"><thead><tr><th>Part</th><th>Package</th><th class="r">Stock</th><th class="r">Price at 10</th>${fav ? '' : '<th>Qty</th>'}<th>Note</th><th>${fav ? 'Use it in' : 'Stage'}</th></tr></thead><tbody>${items.map(row).join('')}</tbody></table></div>`
+}
+
 // ---------- Matching parts ----------
 const SORTS = [['stock_desc', 'Most stock'], ['price_asc', 'Lowest price'], ['basic_first', 'Basic first']]
 const cache = new Map(), wanted = new Map(), expanded = new Set()
@@ -356,15 +402,16 @@ function ask(u) {
   return cache.get(u)
 }
 function results(d, w) {
-  const link = `<a class="btn main" href="${esc(pageLink(w.s, w.sort, d.packages))}">Open in search page</a>`
+  const link = `<a class="btn main" href="${esc(pageLink(w.s, w.sort, d.packages, w.at))}">Open in search page</a>`
   const cols = w.s.used.filter(r => !['kind', 'type', 'topo', 'sw'].includes(r.k))
+  const kept = readBom().items
   const many = expanded.has(w.id), shown = d.parts.length
   if (!d.total) return `<div class="rhead"><b>No matching parts in stock</b>${link}</div><div data-why></div>`
   return `<div class="rhead"><b>${d.total.toLocaleString('en-GB')} matching ${d.total === 1 ? 'part' : 'parts'} in stock</b><label>Sort <select data-f="${w.base}.sort">${opts(SORTS, w.sort)}</select></label>${link}</div>
-    <div class="scroll"><table class="found"><thead><tr><th>Part</th><th>Package</th>${cols.map(r => `<th>${r.label}</th>`).join('')}<th class="r">Stock</th><th class="r">Price at 10</th></tr></thead><tbody>
+    <div class="scroll"><table class="found"><thead><tr><th>Part</th><th>Package</th>${cols.map(r => `<th>${r.label}</th>`).join('')}<th class="r">Stock</th><th class="r">Price at 10</th><th></th></tr></thead><tbody>
     ${d.parts.map(p => `<tr><td><a href="https://jlcpcb.com/partdetail/${encodeURIComponent(p.lcsc)}" target="_blank" rel="noopener noreferrer">${esc(p.mfr_part)}</a><small>${esc(p.lcsc)} · ${esc(p.manufacturer)}</small></td>
       <td>${esc(p.package)}<small>${esc(p.library_type)}</small></td>${cols.map(r => `<td class="m">${esc(p.specs[r.attr] ?? '–')}</td>`).join('')}
-      <td class="r">${p.stock.toLocaleString('en-GB')}</td><td class="r">${p.price_10 ?? p.price_1 ? '$' + (p.price_10 ?? p.price_1).toFixed(4) : '–'}</td></tr>`).join('')}</tbody></table></div>
+      <td class="r">${p.stock.toLocaleString('en-GB')}</td><td class="r">${p.price_10 ?? p.price_1 ? '$' + (p.price_10 ?? p.price_1).toFixed(4) : '–'}</td><td style="white-space:nowrap">${[...new Set([w.at, ''])].map(at => addButton(p.lcsc, at, kept.some(x => same(x, p.lcsc, at)))).join('<br>')}</td></tr>`).join('')}</tbody></table></div>
     ${d.total > 5 ? `<button class="txt" data-more="${w.id}">${many ? 'Show fewer' : `Show ${Math.min(50, d.total)}`}</button>${many && d.total > shown ? ` <small>Showing the first ${shown}. Tighten a limit to narrow it down.</small>` : ''}` : ''}`
 }
 // With nothing found, repeat the search without each limit in turn to show which one is in the way.
@@ -386,9 +433,9 @@ async function fill(box) {
   } catch (e) { if (live()) box.innerHTML = `<p class="warn" role="alert">${esc(e.message)}</p>` }
 }
 
-function partCard(part, c, base, { title, stages, saveable, view }) {
+function partCard(part, c, base, { title, stages, saveable, view, at }) {
   const { t, rules, note } = resolve(part, c)
-  wanted.set(part.id, { id: part.id, s: query(part, c), base, sort: part.sort || 'stock_desc' })
+  wanted.set(part.id, { id: part.id, s: query(part, c), base, sort: part.sort || 'stock_desc', at: at || '' })
   const opName = { '>=': '≥', '<=': '≤', '=': '=' }
   if (view) {
     const show = [...rules.filter(r => r.v.trim()).map(r => [r.label, (r.op === '>=' || r.op === '<=' ? opName[r.op] + ' ' : '') + r.v.replace('..', ' to ')]),
@@ -411,7 +458,7 @@ function saveBar(p, pi) {
   const changed = JSON.stringify(p) !== opened, loose = changed || !stored
   return `<div class="bar"><p role="status"><b>${pi + 1}.0 ${esc(p.name)}</b> ${!stored ? 'Not saved yet' : changed ? 'Unsaved changes' : 'All changes saved'}</p>
     <button class="btn main" data-act="savep"${loose ? '' : ' disabled'}>Save changes</button><button class="btn" data-act="revertp"${changed ? '' : ' disabled'}>Revert changes</button>
-    <button class="txt" data-cloneproject="${p.id}"${loose ? ' disabled title="Save or revert first"' : ''}>Clone project</button><button class="txt bad" data-dropproject="${p.id}">Delete project</button></div>`
+    <a class="txt" href="#/bom/${p.id}">Project BOM (${inProject(p)})</a><button class="txt" data-cloneproject="${p.id}"${loose ? ' disabled title="Save or revert first"' : ''}>Clone project</button><button class="txt bad" data-dropproject="${p.id}">Delete project</button></div>`
 }
 let openMargins = false
 
@@ -423,6 +470,26 @@ const views = {
     ${margins('margins', db.margins)}</section>
     <section><div class="head"><h2>Projects</h2><button class="btn" data-act="project">New project</button></div>
     <div class="proj">${db.projects.map((p, i) => `<div><div class="head"><h3><span class="no">${i + 1}.0</span><a href="#/p/${p.id}">${esc(p.name)}</a></h3><a class="txt" href="#/p/${p.id}" aria-label="Edit ${esc(p.name)}">Edit</a><button class="txt" data-cloneproject="${p.id}" aria-label="Clone ${esc(p.name)}">Clone</button><button class="txt bad" data-dropproject="${p.id}" aria-label="Delete ${esc(p.name)}">Delete</button></div>${rails(p, i, true)}</div>`).join('') || '<p>No projects yet.</p>'}</div></section>`
+  },
+  favourites() {
+    const mine = readBom().items.filter(x => !x.at)
+    return `<h1>Favourite parts</h1><p class="lede">Parts you like, whatever the project. Stock and prices are from your parts database.</p>
+      <section>${mine.length ? keptTable(mine, true) : '<p>Nothing here yet. Press ☆ Favourite beside a part in any search.</p>'}</section>`
+  },
+  bom(only) {
+    const list = places(), known = new Set(list.map(x => x[0]))
+    const items = readBom().items.filter(x => x.at).map(x => ({ ...x, place: placeOf(x, known) }))
+    const groups = db.projects.filter(p => !only || p === only).map(p => {
+      const tables = list.filter(([id]) => id.startsWith(p.id + '/')).map(([id, name]) => {
+        const mine = items.filter(x => x.place === id)
+        return mine.length ? `<h3 class="spot">${id.endsWith('/') ? 'Whole project' : esc(name)}</h3>${keptTable(mine, false)}` : ''
+      }).join('')
+      return `<section><div class="head"><h2><span class="no">${db.projects.indexOf(p) + 1}.0</span>${esc(p.name)}</h2><a class="txt" href="#/p/${p.id}">Open project</a></div>
+        ${tables || '<p>No parts yet. Open a stage and press “Add to BOM” beside a part.</p>'}</section>`
+    })
+    const lost = only ? [] : items.filter(x => x.place === 'orphan')
+    return `${only ? '<div class="crumb"><a href="#/bom">All project BOMs</a></div>' : ''}<h1>${only ? 'Project BOM' : 'Project BOMs'}</h1><p class="lede">Candidate parts for each stage. Stock and prices are from your parts database.</p>
+      ${groups.join('') || '<section><p>No projects yet.</p></section>'}${lost.length ? `<section><div class="head"><h2>From deleted projects</h2></div>${keptTable(lost, false)}</section>` : ''}`
   },
   search(s) {
     const b = `regular.${db.regular.indexOf(s)}`, t = TYPES[s.type]
@@ -456,13 +523,15 @@ const views = {
       ${num(b + '.min', s.min, 'V', 'Minimum')}${num(b + '.max', s.max, 'V', 'Maximum')}${num(b + '.run', s.run, 'V', 'Runs from', 'Lowest voltage that must work')}${num(b + '.amps', s.amps, 'A', 'Current')}
       <label class="wide">Place in the system<select data-f="${b}.role">${opts([['in', 'System input'], ['mid', 'Internal'], ['out', 'System output']], s.role)}</select></label></div>
       ${typeMenu('part', 'Add a part type…')}<button class="btn" data-clonestage="${s.id}">Clone this stage</button><button class="txt bad" data-dropstage="${s.id}">Delete this stage</button></div>
-    <div class="parts">${bad.map(x => `<p class="warn">${esc(x)}</p>`).join('')}${s.parts.map((x, i) => partCard(x, partCtx(p, s, x), `${b}.parts.${i}`, { title: TYPES[x.type].name, stages: others, saveable: true })).join('') || '<p>No part types yet. Add one to see the ratings this stage needs.</p>'}</div></div>${saveBar(p, pi)}`
+    <div class="parts">${bad.map(x => `<p class="warn">${esc(x)}</p>`).join('')}${s.parts.map((x, i) => partCard(x, partCtx(p, s, x), `${b}.parts.${i}`, { title: TYPES[x.type].name, stages: others, saveable: true, at: `${p.id}/${s.id}` })).join('') || '<p>No part types yet. Add one to see the ratings this stage needs.</p>'}</div></div>${saveBar(p, pi)}`
   },
 }
 
 // ---------- Routing and events ----------
 function where() {
   const [, a, id, sid] = location.hash.split('/')
+  if (a === 'favourites') return { view: a, args: [], name: 'Favourite parts' }
+  if (a === 'bom') return { view: a, args: [db.projects.find(x => x.id === id)], name: 'Project BOMs' }
   if (a === 's') { const s = db.regular.find(x => x.id === id); if (s) return { view: 'search', s, args: [s], name: s.name } }
   if (a === 'p') { const p = db.projects.find(x => x.id === id), st = p?.stages.find(x => x.id === sid)
     if (st) return { view: 'stage', p, st, args: [p, st], name: st.name }
@@ -470,12 +539,24 @@ function where() {
   return { view: 'home', args: [] }
 }
 let dirty = false, pressed = false
+async function stock() {
+  const codes = [...new Set(readBom().items.map(x => x.lcsc))]
+  if (!codes.length) return
+  const put = (c, s, p) => { for (const [k, v] of [['stock', s], ['price', p]]) document.querySelectorAll(`[data-${k}="${CSS.escape(c)}"]`).forEach(el => { el.innerHTML = v }) }
+  try {
+    const found = new Map((await ask('/api/search?codes=' + codes.join(','))).parts.map(p => [p.lcsc, p]))
+    for (const c of codes) { const p = found.get(c); put(c, p?.stock ? p.stock.toLocaleString('en-GB') : 'None', p?.price ? '$' + p.price.toFixed(4) : '–') }
+  } catch (e) { for (const c of codes) put(c, '?', '?'); $('.lede')?.insertAdjacentHTML('afterend', `<p class="warn" role="alert" style="margin-top:14px">${esc(e.message)}</p>`) }
+}
+addEventListener('storage', e => { if (e.key === BOM) render() })
 function render() {
   dirty = false
   const w = where(), at = document.activeElement?.dataset?.f
   wanted.clear()
   $('#app').innerHTML = views[w.view](...w.args)
-  $('#nav').innerHTML = `<a href="#/"${w.view === 'home' || w.view === 'search' ? ' aria-current="page"' : ''}>Presets</a>${db.projects.slice(0, 3).map((p, i) => `<a href="#/p/${p.id}"${w.p === p ? ' aria-current="page"' : ''}>${i + 1}.0</a>`).join('')}<a href="/search">Workbench</a>`
+  $('#nav').innerHTML = `<a href="#/"${w.view === 'home' || w.view === 'search' ? ' aria-current="page"' : ''}>Presets</a>${db.projects.slice(0, 3).map((p, i) => `<a href="#/p/${p.id}"${w.p === p ? ' aria-current="page"' : ''}>${i + 1}.0</a>`).join('')}<a href="#/favourites"${w.view === 'favourites' ? ' aria-current="page"' : ''}></a><a href="#/bom"${w.view === 'bom' ? ' aria-current="page"' : ''}></a><a href="/search">Workbench</a>`
+  tally()
+  if (w.view === 'bom' || w.view === 'favourites') stock()
   document.title = (w.name ? w.name + ' · ' : '') + 'Presets · Partscope'
   document.querySelectorAll('[data-res]').forEach(fill)
   if (at) document.querySelector(`[data-f="${CSS.escape(at)}"]`)?.focus()
@@ -535,6 +616,19 @@ function at(path, make) { // returns the holder object and the last key
 }
 document.addEventListener('change', e => {
   const el = e.target, w = where()
+  if (el.dataset.bomkey) {
+    const { bomkey: k, lcsc, at } = el.dataset
+    changeBom(b => {
+      const x = b.items.find(x => same(x, lcsc, at))
+      if (!x) return
+      if (k === 'qty') x.qty = Math.max(1, Math.round(+el.value) || 1)
+      else if (k === 'note') x.note = el.value.trim()
+      else if (k === 'copy') { if (el.value && !b.items.some(y => same(y, lcsc, el.value))) b.items.push({ ...x, at: el.value }) }
+      else { b.items = b.items.filter(y => y === x || !same(y, lcsc, el.value)); x.at = el.value }
+    })
+    dirty = true; setTimeout(() => dirty && !pressed && render())
+    return
+  }
   if (el.dataset.f) {
     const [o, k] = at(el.dataset.f, true)
     if (el.type === 'number') { if (el.value === '' || !Number.isFinite(+el.value)) return later(); o[k] = +el.value }
@@ -548,11 +642,23 @@ document.addEventListener('change', e => {
   }
 })
 document.addEventListener('toggle', e => { if (e.target.id === 'margins') openMargins = e.target.open }, true)
-document.addEventListener('click', e => {
+document.addEventListener('click', async e => {
   const el = e.target.closest('button'), w = where()
   if (!el) return
   const d = el.dataset
-  if (d.more) { expanded.has(d.more) ? expanded.delete(d.more) : expanded.add(d.more); fill(el.closest('[data-res]')) }
+  if (d.bom) {
+    const u = wanted.get(el.closest('[data-res]').dataset.res).u, p = (await ask(u)).parts.find(x => x.lcsc === d.bom)
+    let on
+    changeBom(b => {
+      const rest = b.items.filter(x => !same(x, d.bom, d.at))
+      on = rest.length === b.items.length
+      if (on) rest.push({ lcsc: p.lcsc, at: d.at, mfr: p.mfr_part, maker: p.manufacturer, package: p.package, qty: 1, note: '', added: new Date().toLocaleDateString('en-CA') })
+      b.items = rest
+    })
+    el.outerHTML = addButton(d.bom, d.at, on)
+    tally()
+  } else if (d.unbom) { changeBom(b => { b.items = b.items.filter(x => !same(x, d.unbom, d.at)) }); render() }
+  else if (d.more) { expanded.has(d.more) ? expanded.delete(d.more) : expanded.add(d.more); fill(el.closest('[data-res]')) }
   else if (d.reset) { const [o, k] = at(d.reset); delete o[k]; later() }
   else if (d.drop) { w.st.parts = w.st.parts.filter(x => x.id !== d.drop); later() }
   else if (d.keep) {

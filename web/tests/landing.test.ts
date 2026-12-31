@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { adjust, covers, initial, samples } from '../src/coverage.ts'
 import { presets } from '../src/model.ts'
 import { rangePath, route } from '../src/routes.ts'
+import { toggled } from '../src/bom.ts'
 import { compileRule } from '../src/query.ts'
 
 const resolve = (path: string) => route(new URL(path, 'https://example.test'))
@@ -68,4 +69,15 @@ test('a whole search can be carried in the address', () => {
   assert.equal(odd?.library, 'all')
   assert.equal(odd?.sort, 'stock_desc')
   assert.equal(odd?.qty, 1)
+})
+
+test('a part is kept once per place and adding it again removes it', () => {
+  const part = { lcsc: 'C1', mfr_part: 'X', manufacturer: 'Y', package: 'Z' } as never
+  const one = toggled({ target: '', items: [] }, part, '', '2026-12-31')
+  const two = toggled(one, part, 'p/s', '2026-12-31')
+  assert.equal(two.items.length, 2)
+  assert.deepEqual(
+    toggled(two, part, '', '2026-12-31').items.map((i) => i.at),
+    ['p/s'],
+  )
 })

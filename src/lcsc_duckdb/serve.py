@@ -20,9 +20,23 @@ from .search import CatalogDB, parse_cli_filter
 from .units import slugify_attr
 
 
+def by_code(db: CatalogDB, codes: list[str]) -> dict:
+    """Stock and price for the parts on the BOM, including any that have sold out."""
+    conn = db._connect()
+    try:
+        rows = conn.execute("SELECT lcsc, package, library_type, stock, coalesce(price_10, price_1) AS price, datasheet "
+                            "FROM components WHERE list_contains(?, lcsc)", [codes])
+        names = [d[0] for d in rows.description]
+        return {"parts": [dict(zip(names, r)) for r in rows.fetchall()]}
+    finally:
+        conn.close()
+
+
 def search(db: CatalogDB, qs: str) -> dict:
     """Parts for presets.html: the same search and filter text as `lcsc-db search`, one page of results as JSON."""
     p = {k: v[0] for k, v in parse_qs(qs).items()}
+    if "codes" in p:
+        return by_code(db, p["codes"].split(","))
     filters = [parse_cli_filter(f) for f in parse_qs(qs).get("f", [])]
     found = db.search(query=p.get("q"), category=p.get("cat"), subcategory=p.get("sub"), package=p.get("pkg"),
                       library_type=p.get("lib"), sort_by=p.get("sort", "stock_desc"), price_qty=10, filters=filters,

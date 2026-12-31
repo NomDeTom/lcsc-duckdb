@@ -65,6 +65,11 @@ def test_search(get):
     assert found["parts"][0]["specs"]["resistance"] == "10kΩ"
 
 
+def test_bom_lookup_includes_sold_out_parts(get):
+    parts = json.loads(get("/api/search?codes=C25744,C2060770,C1")[1])["parts"]
+    assert {p["lcsc"]: p["stock"] for p in parts} == {"C25744": 950000, "C2060770": 0}
+
+
 def test_unreadable_filter_is_a_client_error(get):
     status, body = get("/api/search?f=resistance%3E%3Dnonsense")
     assert status == 400

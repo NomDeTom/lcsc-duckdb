@@ -21,7 +21,7 @@ scripts are disabled, run `node extension.mjs` before development or build.
 Update the extension version and digest alongside any engine upgrade. The
 worker, engine, Parquet extension and IBM Plex fonts all ship with the app.
 
-## Saved searches and projects
+## Saved searches, projects and BOMs
 
 `/presets.html` keeps searches you use often, and projects split into numbered
 stages. Each stage has its own voltage range and current, and the page works out
@@ -41,8 +41,9 @@ The server only answers this computer, and discards the usage events that the
 search page sends. The page can't find parts on a static
 host or under `npm run dev`, because neither has `/api/search`.
 
-Saved searches and projects stay in the browser's localStorage, for that address
-only.
+In any results table, the star keeps a part in your favourites, and **+ BOM** adds
+it to the project or stage chosen above the table. Saved searches, projects,
+favourites and BOMs stay in the browser's localStorage, for that address only.
 
 ## Overview and deep links
 

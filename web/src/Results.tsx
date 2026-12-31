@@ -7,6 +7,7 @@ import { CopyButton, message } from './widgets'
 import { Package } from './Package'
 import { formatSiValue, interval } from './units'
 import { PartDrawer } from './Drawers'
+import { useBom } from './bom'
 import { summarizeFilters, telemetry } from './telemetry'
 
 function axis(range: Plan['ranges'][number], rows: Part[]) {
@@ -160,6 +161,7 @@ export function Results({
       clearTimeout(timer)
     }
   }, [db, plan, retry, page, search])
+  const bom = useBom()
   const current = result?.plan === plan
   const rows = current ? result.rows : []
   const total = rows[0]?.matches ?? 0
@@ -185,6 +187,20 @@ export function Results({
           )}
         </div>
         <div className="wrap">
+          {bom.options.length > 0 && (
+            <label className="bom-target">
+              BOM for
+              <select value={bom.target} onChange={(e) => bom.choose(e.target.value)}>
+                {bom.options.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <a href="/presets.html#/bom">BOMs ({bom.count})</a>
+          <a href="/presets.html#/favourites">Favourites ({bom.favourites})</a>
           <CopyButton
             label="Copy SQL"
             value={plan.sql}
@@ -312,6 +328,7 @@ export function Results({
                     onSort={onSort}
                     className="num"
                   />
+                  <th className="keep-col">Keep</th>
                 </tr>
               </thead>
               <tbody>
@@ -359,6 +376,28 @@ export function Results({
                     <td className={p.library_type === 'Basic' ? 'basic' : ''}>{p.library_type}</td>
                     <td className="num">{number(p.stock)}</td>
                     <td className="num">{money(p.unit_price)}</td>
+                    <td className="keep-col">
+                      <div className="keep" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          aria-pressed={bom.has(p, '')}
+                          aria-label={'Favourite: ' + p.mfr_part}
+                          title={bom.has(p, '') ? 'Remove from favourites' : 'Add to favourites'}
+                          onClick={() => bom.toggle(p, '')}
+                        >
+                          {bom.has(p, '') ? '★' : '☆'}
+                        </button>
+                        {bom.target && (
+                          <button
+                            aria-pressed={bom.has(p, bom.target)}
+                            aria-label={'Project BOM: ' + p.mfr_part}
+                            title={bom.has(p, bom.target) ? 'Remove from the project BOM' : 'Add to the project BOM'}
+                            onClick={() => bom.toggle(p, bom.target)}
+                          >
+                            {bom.has(p, bom.target) ? '✓ BOM' : '+ BOM'}
+                          </button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
