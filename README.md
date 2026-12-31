@@ -80,6 +80,13 @@ uv run lcsc-db sql "
 
 ---
 
+## Web app
+
+`web/` holds Partscope, which searches the exported catalog in the browser.
+`lcsc-db serve` runs a built copy on this computer. See [`web/README.md`](web/README.md).
+
+---
+
 ## Python API
 
 ```python

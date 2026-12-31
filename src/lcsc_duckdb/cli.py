@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+import webbrowser
 from pathlib import Path
 from typing import Optional
 
@@ -425,6 +426,34 @@ def export_web_cmd(
         progress=lambda m: click.echo(m, err=True),
     )
     click.echo(json.dumps(summary, indent=2))
+
+
+@cli.command()
+@click.option(
+    "--dist",
+    type=click.Path(path_type=Path, exists=True, file_okay=False),
+    default=Path("web/dist"),
+    show_default=True,
+    help="Built web app.",
+)
+@click.option("--port", type=int, default=5180, show_default=True)
+@click.option("--no-open", is_flag=True, help="Don't open a browser.")
+def serve(dist: Path, port: int, no_open: bool) -> None:
+    """Serve the web app on this computer."""
+    from .serve import Server
+
+    try:
+        server = Server(dist, port)
+    except OSError as e:
+        raise click.ClickException(f"Can't use port {port}: {e}") from e
+    url = f"http://127.0.0.1:{port}"
+    click.echo(f"Search: {url}/search\nPress Ctrl+C to stop.")
+    if not no_open:
+        webbrowser.open(url + "/search")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
 
 
 @cli.command()

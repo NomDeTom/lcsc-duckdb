@@ -21,6 +21,18 @@ scripts are disabled, run `node extension.mjs` before development or build.
 Update the extension version and digest alongside any engine upgrade. The
 worker, engine, Parquet extension and IBM Plex fonts all ship with the app.
 
+## Run a build on your computer
+
+Build the app, then serve it from the repository root:
+
+```sh
+npm --prefix web run build
+uv run lcsc-db serve
+```
+
+The server only answers this computer, and discards the usage events that the
+search page sends.
+
 ## Overview and deep links
 
 The overview at `/` compares five current sense amplifiers from the 2026-12-12
